@@ -95,6 +95,12 @@ def test_normalize_extensions_rejects_empty_and_jpeg() -> None:
         normalize_extensions([".arw", "jpg"])
 
 
+@pytest.mark.parametrize("invalid", [".", "..arw", "tar.gz", "arw nef", "arw\tnef", ".arw;.nef", "a/b", r"a\b"])
+def test_normalize_extensions_rejects_malformed_entries(invalid: str) -> None:
+    with pytest.raises(ValueError, match="invalid RAW extension"):
+        normalize_extensions(["cr2", invalid])
+
+
 def test_dry_run_is_the_default_and_changes_nothing(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     touch(tmp_path, "a.arw", "a.jpg")
     with patch.object(raw_jpeg_cleanup.send2trash, "send2trash") as trash:
@@ -146,6 +152,16 @@ def test_missing_folder_fails(tmp_path: Path) -> None:
 
 def test_invalid_raw_extensions_fail(tmp_path: Path) -> None:
     assert main([str(tmp_path), "--raw-extensions", "jpg"]) == EXIT_USAGE
+
+
+def test_space_separated_raw_extensions_fail_before_scanning(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    with patch.object(raw_jpeg_cleanup, "find_pairs") as scan:
+        assert main([str(tmp_path), "--raw-extensions", "arw nef"]) == EXIT_USAGE
+    scan.assert_not_called()
+    out, err = capsys.readouterr()
+    assert out == ""
+    assert "arw nef" in err
+    assert "comma" in err
 
 
 def test_example_folder(capsys: pytest.CaptureFixture[str]) -> None:

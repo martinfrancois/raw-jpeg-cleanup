@@ -34,15 +34,16 @@ class Pair:
 
 
 def normalize_extensions(values: Iterable[str]) -> frozenset[str]:
-    """Lowercase each extension and make sure it starts with a dot."""
+    """Validate single RAW suffixes and return them lowercase with a leading dot."""
     normalized = set()
     for value in values:
         cleaned = value.strip().lower()
         if not cleaned:
             continue
-        if not cleaned.startswith("."):
-            cleaned = "." + cleaned
-        normalized.add(cleaned)
+        suffix = cleaned.removeprefix(".")
+        if not suffix or any(char.isspace() or char in ".;/\\" for char in suffix):
+            raise ValueError(f"invalid RAW extension {value!r}: use comma-separated extensions such as arw,nef")
+        normalized.add("." + suffix)
     if not normalized:
         raise ValueError("the RAW extension list must not be empty")
     overlap = normalized & JPEG_EXTENSIONS
