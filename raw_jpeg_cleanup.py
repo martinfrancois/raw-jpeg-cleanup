@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import os
+import stat
 import sys
 from dataclasses import dataclass
 from pathlib import Path
@@ -161,10 +162,23 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
+def report_scan_error(folder: Path, error: OSError) -> int:
+    path = error.filename or folder
+    detail = error.strerror or str(error)
+    print(f'cannot scan directory "{path}": {detail}; check directory access', file=sys.stderr)
+    return EXIT_SCAN_FAILED
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     folder = args.folder
-    if not folder.is_dir():
+    try:
+        is_directory = stat.S_ISDIR(folder.stat().st_mode)
+    except (FileNotFoundError, NotADirectoryError):
+        is_directory = False
+    except OSError as error:
+        return report_scan_error(folder, error)
+    if not is_directory:
         print(f"not a directory: {folder}", file=sys.stderr)
         return EXIT_USAGE
     try:
@@ -176,10 +190,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     try:
         pairs = find_pairs(folder, raw_extensions)
     except OSError as error:
-        path = error.filename or folder
-        detail = error.strerror or str(error)
-        print(f'cannot scan directory "{path}": {detail}; check directory access', file=sys.stderr)
-        return EXIT_SCAN_FAILED
+        return report_scan_error(folder, error)
     if not args.trash:
         for pair in pairs:
             print(pair.jpeg)

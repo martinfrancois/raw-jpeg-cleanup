@@ -6,6 +6,7 @@ import pytest
 import raw_jpeg_cleanup
 from raw_jpeg_cleanup import (
     DEFAULT_RAW_EXTENSIONS,
+    EXIT_SCAN_FAILED,
     EXIT_SKIPPED,
     EXIT_USAGE,
     Pair,
@@ -157,8 +158,31 @@ def test_trash_run_with_a_skipped_file_exits_nonzero(tmp_path: Path, capsys: pyt
     assert "trashed 1 JPEG file(s), skipped 1." in capsys.readouterr().err
 
 
-def test_missing_folder_fails(tmp_path: Path) -> None:
-    assert main([str(tmp_path / "nope")]) == EXIT_USAGE
+@pytest.mark.parametrize("name", ["missing", "file", "file/child"])
+def test_invalid_folder_is_a_usage_error(tmp_path: Path, capsys: pytest.CaptureFixture[str], name: str) -> None:
+    touch(tmp_path, "file")
+    folder = tmp_path / name
+    assert main([str(folder)]) == EXIT_USAGE
+    out, err = capsys.readouterr()
+    assert out == ""
+    assert err == f"not a directory: {folder}\n"
+
+
+@pytest.mark.parametrize(
+    "error, detail",
+    [(PermissionError(13, "Permission denied"), "Permission denied"), (OSError("I/O error"), "I/O error")],
+)
+def test_folder_stat_error_fails_before_scanning(tmp_path, capsys, error, detail):
+    with (
+        patch.object(Path, "stat", side_effect=error),
+        patch.object(raw_jpeg_cleanup, "find_pairs") as scan,
+    ):
+        result = main([str(tmp_path)])
+    assert result == EXIT_SCAN_FAILED
+    scan.assert_not_called()
+    out, err = capsys.readouterr()
+    assert out == ""
+    assert err == f'cannot scan directory "{tmp_path}": {detail}; check directory access\n'
 
 
 def test_invalid_raw_extensions_fail(tmp_path: Path) -> None:
