@@ -119,6 +119,10 @@ def trash_pairs(pairs: Sequence[Pair], raw_extensions: frozenset[str]) -> tuple[
     skipped = 0
     for pair in pairs:
         try:
+            if not is_jpeg(pair.jpeg):
+                print(f"skip (JPEG no longer exists): {pair.jpeg}", file=sys.stderr)
+                skipped += 1
+                continue
             current_raw = raw_companion(pair.jpeg, raw_extensions)
             if current_raw is None:
                 print(f"skip (no RAW companion any more): {pair.jpeg}", file=sys.stderr)
