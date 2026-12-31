@@ -130,6 +130,17 @@ def test_pair_is_revalidated_right_before_trashing(tmp_path: Path, capsys: pytes
     assert "skip (no RAW companion any more)" in capsys.readouterr().err
 
 
+def test_missing_jpeg_is_reported_and_skipped(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    touch(tmp_path, "a.arw", "a.jpg")
+    pairs = find_pairs(tmp_path, RAW)
+    jpeg = tmp_path / "a.jpg"
+    jpeg.unlink()
+    with patch.object(raw_jpeg_cleanup.send2trash, "send2trash") as trash:
+        assert trash_pairs(pairs, RAW) == (0, 1)
+    trash.assert_not_called()
+    assert capsys.readouterr().err == f"skip (JPEG no longer exists): {jpeg}\n"
+
+
 def test_trash_failure_is_reported_and_skipped(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     touch(tmp_path, "a.arw", "a.jpg")
     pairs = find_pairs(tmp_path, RAW)
