@@ -58,6 +58,22 @@ def is_jpeg(path: Path) -> bool:
     return path.suffix.lower() in JPEG_EXTENSIONS and path.is_file()
 
 
+def _raw_files(
+    entries: Iterable[os.DirEntry[str]], raw_extensions: frozenset[str], stem: str | None = None
+) -> Iterable[Path]:
+    """Yield regular RAW files, optionally narrowing the scan to one exact stem."""
+    prefix = stem + "." if stem is not None else None
+    for entry in entries:
+        if prefix is not None and not entry.name.startswith(prefix):
+            continue
+        candidate = Path(entry.path)
+        # A prefix alone would also pair a.jpg with a.edited.arw.
+        if stem is not None and candidate.stem != stem:
+            continue
+        if candidate.suffix.lower() in raw_extensions and entry.is_file(follow_symlinks=False):
+            yield candidate
+
+
 def raw_files_by_stem(directory: Path, raw_extensions: frozenset[str]) -> dict[str, Path]:
     """Map each stem to the regular RAW file in one directory that carries it.
 
@@ -66,10 +82,8 @@ def raw_files_by_stem(directory: Path, raw_extensions: frozenset[str]) -> dict[s
     files share a stem, the one whose name sorts first wins.
     """
     index: dict[str, Path] = {}
-    entries = list(os.scandir(directory))
-    for entry in entries:
-        candidate = Path(entry.path)
-        if candidate.suffix.lower() in raw_extensions and entry.is_file(follow_symlinks=False):
+    with os.scandir(directory) as entries:
+        for candidate in _raw_files(entries, raw_extensions):
             current = index.get(candidate.stem)
             index[candidate.stem] = candidate if current is None else min(current, candidate)
     return index
@@ -83,7 +97,8 @@ def raw_companion(jpeg: Path, raw_extensions: frozenset[str]) -> Path | None:
     """
     if not is_jpeg(jpeg):
         return None
-    return raw_files_by_stem(jpeg.parent, raw_extensions).get(jpeg.stem)
+    with os.scandir(jpeg.parent) as entries:
+        return min(_raw_files(entries, raw_extensions, jpeg.stem), default=None)
 
 
 def raise_scan_error(error: OSError) -> None:

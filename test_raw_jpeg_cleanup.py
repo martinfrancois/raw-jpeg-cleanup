@@ -1,5 +1,5 @@
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import call, patch
 
 import pytest
 
@@ -13,6 +13,7 @@ from raw_jpeg_cleanup import (
     find_pairs,
     main,
     normalize_extensions,
+    raw_companion,
     trash_pairs,
 )
 
@@ -59,6 +60,23 @@ def test_extension_case_is_ignored_and_stem_case_is_not(tmp_path: Path) -> None:
 def test_first_raw_in_sort_order_is_the_companion(tmp_path: Path) -> None:
     touch(tmp_path, "a.dng", "a.ARW", "a.arw", "a.jpg")
     assert find_pairs(tmp_path, RAW) == [Pair(jpeg=tmp_path / "a.jpg", raw=tmp_path / "a.ARW")]
+
+
+def test_raw_companion_chooses_the_first_exact_stem_on_each_recheck(tmp_path: Path) -> None:
+    touch(tmp_path, "a.jpg", "a.dng", "a.ARW", "a.0.arw")
+    jpeg = tmp_path / "a.jpg"
+    assert raw_companion(jpeg, RAW) == tmp_path / "a.ARW"
+    (tmp_path / "a.ARW").unlink()
+    assert raw_companion(jpeg, RAW) == tmp_path / "a.dng"
+    (tmp_path / "a.dng").unlink()
+    assert raw_companion(jpeg, RAW) is None
+
+
+def test_raw_companion_skips_unrelated_names_before_building_paths(tmp_path: Path) -> None:
+    touch(tmp_path, "a.jpg", "a.arw", "ab.nef")
+    with patch.object(raw_jpeg_cleanup, "Path", wraps=Path) as make_path:
+        assert raw_companion(tmp_path / "a.jpg", RAW) == tmp_path / "a.arw"
+    assert call(str(tmp_path / "ab.nef")) not in make_path.call_args_list
 
 
 def test_raw_must_be_in_the_same_directory(tmp_path: Path) -> None:
