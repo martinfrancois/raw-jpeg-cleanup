@@ -99,11 +99,16 @@ def test_only_allowlisted_extensions_count(tmp_path: Path) -> None:
     assert jpegs(find_pairs(tmp_path, normalize_extensions(["xyz"]))) == ["b.jpg"]
 
 
-def test_directories_and_broken_symlinks_are_not_companions(tmp_path: Path) -> None:
+def test_directories_and_symlinks_are_not_companions(tmp_path: Path) -> None:
     (tmp_path / "a.arw").mkdir()
-    touch(tmp_path, "a.jpg", "b.jpg")
+    touch(tmp_path, "a.jpg", "b.jpg", "c.jpg", "original.arw")
     (tmp_path / "b.arw").symlink_to(tmp_path / "missing.arw")
+    link = tmp_path / "c.arw"
+    link.symlink_to(tmp_path / "original.arw")
+    assert link.is_file()
+
     assert find_pairs(tmp_path, RAW) == []
+    assert raw_companion(tmp_path / "c.jpg", RAW) is None
 
 
 def test_normalize_extensions_rejects_empty_and_jpeg() -> None:
